@@ -20,6 +20,13 @@ PUBLIC = "f47ac10b-58cc-4372-a567-0e02b2c3d479"
 OUT = Path("natjecaji.json")
 ZONE = ZoneInfo("Europe/Zagreb")
 PAGE_SIZE = 100
+CITIES = {"zagreb", "šibenik", "sibenik"}
+
+
+def matches_city(city):
+    # Work location can differ from the institution's county.
+    places = re.split(r"[,;/|\n]|\s+(?:i|ili)\s+", (city or "").casefold())
+    return any(place.strip() in CITIES for place in places)
 
 
 def fetch(skip):
@@ -78,7 +85,8 @@ def collect():
                 raise ValueError("Duplicate record during pagination")
             jobs[job["id"]] = job
         print(f"Fetched {len(jobs)}/{total}", flush=True)
-    return jobs
+    # Apply the filter only after validating the national pagination totals.
+    return {key: job for key, job in jobs.items() if matches_city(job["city"])}
 
 
 def notify(title, message, priority="default"):
@@ -97,7 +105,7 @@ def notify(title, message, priority="default"):
 def update(path):
     baseline = not path.exists()
     previous = [] if baseline else json.loads(path.read_text(encoding="utf-8"))
-    archive = {job["id"]: dict(job, active=False) for job in previous}
+    archive = {job["id"]: dict(job, active=False) for job in previous if matches_city(job["city"])}
     current = collect()
     new = [] if baseline else [job for key, job in current.items() if key not in archive]
     archive.update(current)

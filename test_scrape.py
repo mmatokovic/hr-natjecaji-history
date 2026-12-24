@@ -39,6 +39,33 @@ class Tests(unittest.TestCase):
         notify.assert_called_once()
         self.assertIn("/c-N-26-1", notify.call_args.args[1])
 
+    @patch("scrape.notify")
+    @patch("scrape.fetch")
+    def test_city_scope_across_pages_and_existing_archive(self, fetch, notify):
+        old = page("old", total=1)["Records"][0]
+        old["MjestoRada"] = "Knin"
+        self.path.write_text(json.dumps([scrape.normalize(old)]))
+        first = page("a", "b", total=3)
+        first["Records"][0]["MjestoRada"] = "Split"
+        first["Records"][1]["MjestoRada"] = " ZAGREB "
+        second = page("c", total=3)
+        second["Records"][0]["MjestoRada"] = "Šibenik"
+        fetch.side_effect = [first, second]
+        scrape.update(self.path)
+        self.assertEqual(fetch.call_args.args, (2,))
+        self.assertEqual({j["id"] for j in json.loads(self.path.read_text())}, {"b", "c"})
+        notify.assert_called_once()
+        body = notify.call_args.args[1]
+        self.assertIn("Šibenik", body)
+        self.assertIn("ZAGREB", body)
+        self.assertNotIn("Split", body)
+
+    def test_locations(self):
+        for value in ["Zagreb", "ŠIBENIK", "Sibenik", "Split / Šibenik", "Rijeka i Zagreb"]:
+            self.assertTrue(scrape.matches_city(value))
+        for value in [None, "", "Zagrebačka", "Knin", "Zagrebac", "Šibensko-kninska"]:
+            self.assertFalse(scrape.matches_city(value))
+
     def test_invalid_snapshots_keep_history(self):
         self.path.write_text("[]")
         for pages in [[page(total=0)], [page("a"), page("a")],
