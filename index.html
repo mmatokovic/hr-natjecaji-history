@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="hr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Natječaji za državnu službu</title>
+<style>
+*{box-sizing:border-box}
+body{background:#f6f7f5;color:#182f39;font:16px/1.5 system-ui,sans-serif;max-width:62rem;margin:3rem auto;padding:0 1rem}
+h1{font-size:clamp(1.7rem,5vw,2.4rem);line-height:1.15;margin:.6rem 0}
+a{color:#006158;text-underline-offset:3px}
+nav,form,article{display:flex;gap:1rem;align-items:center;justify-content:space-between}
+nav{font-size:.9rem}
+form{flex-wrap:wrap;margin-top:1.6rem}
+input,select{font:inherit;border:1px solid #acbcb7;background:white;color:inherit;padding:.7rem;border-radius:.4rem}
+input{flex:1;min-width:14rem}
+article{border-top:1px solid #ced8d6;padding:1.2rem 0}
+h2{font-size:1.12rem;line-height:1.4;margin:0 0 .4rem}
+p{margin:.25rem 0}
+small,aside,#count{color:#4a6166}
+aside{white-space:nowrap;font-size:.95rem}
+#count{margin:1rem 0}
+@media(max-width:640px){article{display:block}aside{margin-top:.6rem}input,select{width:100%}}
+</style>
+<nav><a href="https://selekcija.gov.hr/natjecaji/objavljeni-natjecaji">Službeni portal ↗</a><a href="natjecaji.json">JSON</a></nav>
+<h1>Natječaji za državnu službu</h1>
+<p>Neovisna arhiva javnih natječaja. Rok i uvjete provjeri u službenoj objavi.</p>
+<form onsubmit="return false">
+<input type="search" aria-label="Pretraži natječaje" placeholder="Radno mjesto, grad, tijelo, stručna sprema…">
+<select aria-label="Status"><option value="open">Prijave u tijeku</option><option value="all">Svi natječaji</option><option value="closed">Arhiva</option></select>
+</form>
+<p id="count" role="status">Učitavanje…</p>
+<main></main>
+<script>
+const input=document.querySelector('input'), filter=document.querySelector('select');
+const count=document.querySelector('#count'), list=document.querySelector('main');
+const fold=s=>s.toLowerCase().normalize('NFD').replace(/\p{M}/gu,'').replaceAll('đ','d');
+const date=s=>s.split('-').reverse().join('.')+'.';
+function el(tag,text){
+  const node=document.createElement(tag);
+  node.textContent=text;
+  return node;
+}
+function render(jobs){
+  const terms=fold(input.value).trim().split(/\s+/);
+  const hits=jobs.filter(j=>{
+    if(filter.value!=='all' && j.active!==(filter.value==='open')) return false;
+    const value=fold([j.title,j.employer,j.city,j.county,j.education,j.contract,j.code].join(' '));
+    return terms.every(t=>value.includes(t));
+  });
+  count.textContent='Broj rezultata: '+hits.length;
+  list.replaceChildren(...hits.map(j=>{
+    const row=el('article',''), body=el('div',''), heading=el('h2',''), link=el('a',j.title);
+    if(j.link.startsWith('https://selekcija.gov.hr/')) link.href=j.link;
+    heading.append(link);
+    body.append(heading,el('p',[j.city,j.employer].filter(Boolean).join(' · ')),
+      el('small',[j.contract,j.education,j.code].filter(Boolean).join(' · ')));
+    row.append(body,el('aside',(j.active?'Rok ':'Izvan popisa · ')+date(j.deadline)));
+    return row;
+  }));
+}
+fetch('natjecaji.json').then(r=>{if(!r.ok) throw Error();return r.json()}).then(jobs=>{
+  input.oninput=filter.onchange=()=>render(jobs);
+  render(jobs);
+}).catch(()=>count.textContent='Učitavanje nije uspjelo. Otvori službeni portal.');
+</script>
+</html>
